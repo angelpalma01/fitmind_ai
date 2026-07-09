@@ -1,0 +1,61 @@
+version: "3.9"
+
+services:
+  # ── PostgreSQL con pgvector ───────────────────────────────────────────────
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: fitmind_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fitmind
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d fitmind"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis (caché semántico) ───────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: fitmind_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # ── FitMind IA (FastAPI) ───────────────────────────────────────────────────
+  fitmind_ia:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: fitmind_ia
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    environment:
+      DATABASE_URL: postgresql://postgres:password@postgres:5432/fitmind
+      REDIS_URL: redis://redis:6379
+      GROQ_API_KEY: ${GROQ_API_KEY}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./data:/app/data  # Montar PDFs para la ingesta
+
+volumes:
+  postgres_data:
