@@ -1,0 +1,22 @@
+# ── Framework principal ────────────────────────────────────────────────────────
+fastapi>=0.111.0                 # Framework web async nativo de Python
+uvicorn[standard]>=0.29.0        # Servidor ASGI para correr FastAPI
+python-multipart>=0.0.9          # Soporte para form-data (login con formularios)
+
+# ── Base de datos ──────────────────────────────────────────────────────────────
+asyncpg>=0.29.0                  # Driver PostgreSQL 100% async (sin bloqueos)
+psycopg2-binary>=2.9.9           # Driver PostgreSQL síncrono (migraciones)
+
+# ── Validación y serialización ────────────────────────────────────────────────
+pydantic>=2.7.0                  # Validación de datos con type hints
+pydantic-settings>=2.3.0         # Leer .env con pydantic
+
+# ── Autenticación ──────────────────────────────────────────────────────────────
+python-jose[cryptography]>=3.3.0 # Generar y verificar JWT
+passlib[bcrypt]>=1.7.4           # Hashear contraseñas con bcrypt
+
+# ── HTTP (para comunicarse con el servicio de IA) ─────────────────────────────
+httpx>=0.27.0                    # Cliente HTTP async para llamar a la IA
+
+# ── Utilidades ─────────────────────────────────────────────────────────────────
+python-dotenv>=1.0.1             # Leer archivo .env

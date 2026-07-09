@@ -1,0 +1,648 @@
+================================================================================
+FITMIND API — GUÍA DE RUTAS PARA EL FRONTEND
+Versión 1.0 | Base URL: http://localhost:8000
+Documentación interactiva: http://localhost:8000/docs
+================================================================================
+
+CÓMO LEER ESTE DOCUMENTO:
+  METHOD  /ruta               → Qué hace
+  Body:   { campos }          → JSON que se envía en el request
+  Auth:   SÍ/NO               → Si requiere el header Authorization
+  Rol:    usuario/entrenador  → Qué rol necesita (si aplica)
+  Return: { campos }          → JSON que devuelve la API
+
+AUTENTICACIÓN:
+  Todos los endpoints marcados con "Auth: SÍ" requieren el header:
+    Authorization: Bearer <access_token>
+
+  El access_token se obtiene en /auth/login y dura 15 minutos.
+  Cuando expire, usa /auth/refresh para obtener uno nuevo sin hacer login.
+
+================================================================================
+1. AUTENTICACIÓN  /auth
+================================================================================
+
+POST /auth/register
+  → Registra un nuevo usuario y devuelve tokens JWT
+  Auth: NO
+  Body: {
+    "email": "juan@gmail.com",
+    "password": "MiPass123",        // Mín 8 chars, al menos 1 letra y 1 número
+    "nombre": "Juan García",
+    "rol": "usuario"                // "usuario" o "entrenador"
+  }
+  Return: {
+    "access_token": "eyJ...",       // Guardar en memoria (no en localStorage)
+    "refresh_token": "eyJ...",      // Guardar en cookie httpOnly
+    "token_type": "bearer",
+    "rol": "usuario"                // Usar para redirigir al panel correcto
+  }
+  Errores:
+    409 → Email ya registrado
+
+────────────────────────────────────────────────────────────────────────────────
+
+POST /auth/login
+  → Inicia sesión y devuelve tokens JWT
+  Auth: NO
+  Body: {
+    "email": "juan@gmail.com",
+    "password": "MiPass123"
+  }
+  Return: {
+    "access_token": "eyJ...",
+    "refresh_token": "eyJ...",
+    "token_type": "bearer",
+    "rol": "usuario"
+  }
+  Errores:
+    401 → Email o contraseña incorrectos
+
+────────────────────────────────────────────────────────────────────────────────
+
+POST /auth/refresh
+  → Renueva el access_token sin hacer login de nuevo
+  → Llamar automáticamente cuando un endpoint devuelve 401
+  Auth: NO (usa el refresh_token en el body)
+  Body: {
+    "refresh_token": "eyJ..."
+  }
+  Return: {
+    "access_token": "eyJ...",
+    "token_type": "bearer"
+  }
+  Errores:
+    401 → Refresh token inválido o expirado (pedir login de nuevo)
+
+────────────────────────────────────────────────────────────────────────────────
+
+POST /auth/logout
+  → Cierra la sesión revocando el refresh token
+  Auth: NO (usa el refresh_token en el body)
+  Body: {
+    "refresh_token": "eyJ..."
+  }
+  Return: {
+    "message": "Sesión cerrada correctamente."
+  }
+
+================================================================================
+2. PERFIL DE USUARIO  /users
+================================================================================
+
+GET /users/me
+  → Obtiene el perfil completo del usuario autenticado
+  Auth: SÍ
+  Return: {
+    "id": "uuid-...",
+    "email": "juan@gmail.com",
+    "nombre": "Juan García",
+    "rol": "usuario",
+    "edad": 25,
+    "peso_kg": 75.5,
+    "altura_cm": 178.0,
+    "sexo": "masculino",
+    "objetivo": "ganar músculo",
+    // Condiciones médicas (guardrails de la IA):
+    "tiene_hta": false,
+    "tiene_dm2": false,
+    "tiene_erc": false,
+    "tiene_hipotiroidismo": false,
+    "obesidad": false,
+    "creado_en": "2024-01-15T10:30:00Z",
+    "actualizado_en": "2024-01-15T10:30:00Z"
+  }
+
+────────────────────────────────────────────────────────────────────────────────
+
+PUT /users/me
+  → Actualiza el perfil. Solo se modifican los campos enviados.
+  → Al actualizar condiciones médicas, la IA ajusta sus guardrails automáticamente
+  Auth: SÍ
+  Body (todos opcionales, enviar solo los que cambien): {
+    "nombre": "Juan García López",
+    "edad": 26,
+    "peso_kg": 74.0,
+    "altura_cm": 178.0,
+    "sexo": "masculino",            // "masculino" | "femenino" | "otro"
+    "objetivo": "bajar peso",       // Ver opciones abajo (*)
+    "tiene_hta": true,              // Activa guardrail de hipertensión en la IA
+    "tiene_dm2": false,
+    "tiene_erc": false,
+    "tiene_hipotiroidismo": false,
+    "obesidad": false
+  }
+  (*) Opciones de objetivo:
+    "bajar peso" | "subir peso" | "mantener peso" | "ganar músculo" | "mejorar resistencia"
+  Return: UserOut (mismo formato que GET /users/me)
+
+────────────────────────────────────────────────────────────────────────────────
+
+POST /users/me/change-password
+  → Cambia la contraseña. Cierra todas las sesiones abiertas.
+  Auth: SÍ
+  Body: {
+    "password_actual": "MiPass123",
+    "password_nuevo": "NuevoPass456"
+  }
+  Return: { "message": "Contraseña actualizada. Por seguridad, inicia sesión de nuevo." }
+  Errores:
+    401 → Contraseña actual incorrecta
+
+================================================================================
+3. NUTRICIÓN  /nutrition
+================================================================================
+
+POST /nutrition/food
+  → Registra un alimento consumido
+  Auth: SÍ
+  Body: {
+    "alimento": "Pollo a la plancha",
+    "cantidad_g": 200,
+    "calorias": 330,
+    "proteinas_g": 62,          // Opcional, default 0
+    "carbohidratos_g": 0,       // Opcional, default 0
+    "grasas_g": 7,              // Opcional, default 0
+    "fecha": "2024-01-15"       // Opcional, default hoy
+  }
+  Return: {
+    "id": "uuid-...",
+    "alimento": "Pollo a la plancha",
+    "cantidad_g": 200.0,
+    "calorias": 330.0,
+    "proteinas_g": 62.0,
+    "carbohidratos_g": 0.0,
+    "grasas_g": 7.0,
+    "fecha": "2024-01-15",
+    "hora": "13:45:22",
+    "creado_en": "2024-01-15T13:45:22Z"
+  }
+  Errores:
+    422 → Calorías = 0 con cantidad > 10g (incoherente)
+
+────────────────────────────────────────────────────────────────────────────────
+
+GET /nutrition/food/today
+  → Resumen nutricional de HOY
+  Auth: SÍ
+  Return: {
+    "fecha": "2024-01-15",
+    "total_calorias": 1450.0,
+    "total_proteinas_g": 120.5,
+    "total_carbohidratos_g": 180.0,
+    "total_grasas_g": 45.2,
+    "comidas": [ ...lista de FoodLog... ]
+  }
+
+────────────────────────────────────────────────────────────────────────────────
+
+GET /nutrition/food?fecha=2024-01-14
+  → Resumen nutricional de UNA FECHA ESPECÍFICA
+  Auth: SÍ
+  Query params:
+    fecha (requerido): YYYY-MM-DD
+  Return: mismo formato que /nutrition/food/today
+
+────────────────────────────────────────────────────────────────────────────────
+
+PUT /nutrition/food/{log_id}
+  → Edita la cantidad de un alimento. Las calorías se recalculan automáticamente.
+  Auth: SÍ
+  Path params:
+    log_id: UUID del registro a editar
+  Body: {
+    "cantidad_g": 150     // Nueva cantidad en gramos
+  }
+  Return: FoodLog actualizado
+  Errores:
+    404 → Registro no encontrado o no pertenece al usuario
+
+────────────────────────────────────────────────────────────────────────────────
+
+DELETE /nutrition/food/{log_id}
+  → Elimina un registro de comida
+  Auth: SÍ
+  Return: 204 No Content (sin body)
+  Errores:
+    404 → Registro no encontrado
+
+────────────────────────────────────────────────────────────────────────────────
+
+GET /nutrition/history?dias=7
+  → Historial de calorías de los últimos N días
+  Auth: SÍ
+  Query params:
+    dias (opcional): 1-30, default 7
+  Return: [
+    { "fecha": "2024-01-15", "calorias_consumidas": 1800, "calorias_quemadas": 0, "balance": 1800 },
+    { "fecha": "2024-01-14", "calorias_consumidas": 2100, "calorias_quemadas": 0, "balance": 2100 },
+    ...
+  ]
+
+================================================================================
+4. EJERCICIO  /exercise
+================================================================================
+
+POST /exercise/
+  → Registra un ejercicio realizado
+  Auth: SÍ
+  Body: {
+    "ejercicio": "Sentadilla con barra",
+    // Para ejercicios de fuerza:
+    "series": 4,
+    "repeticiones": 10,
+    "duracion_min": 0,
+    "calorias_quemadas": 120,
+    "fecha": "2024-01-15"       // Opcional, default hoy
+    // Para cardio: series=0, reps=0 y poner duracion_min
+  }
+  NOTA: Debe tener series+reps (fuerza) O duracion_min (cardio), no todo en 0.
+  Return: {
+    "id": "uuid-...",
+    "ejercicio": "Sentadilla con barra",
+    "series": 4,
+    "repeticiones": 10,
+    "duracion_min": 0.0,
+    "calorias_quemadas": 120.0,
+    "completado": true,
+    "fecha": "2024-01-15",
+    "creado_en": "..."
+  }
+
+────────────────────────────────────────────────────────────────────────────────
+
+GET /exercise/today
+  → Ejercicios registrados HOY
+  Auth: SÍ
+  Return: {
+    "fecha": "2024-01-15",
+    "total_calorias_quemadas": 350.0,
+    "ejercicios": [ ...lista de ExerciseLog... ]
+  }
+
+────────────────────────────────────────────────────────────────────────────────
+
+GET /exercise/?fecha=2024-01-14
+  → Ejercicios de una fecha específica
+  Auth: SÍ
+  Query params:
+    fecha (requerido): YYYY-MM-DD
+
+────────────────────────────────────────────────────────────────────────────────
+
+DELETE /exercise/{log_id}
+  → Elimina un registro de ejercicio
+  Auth: SÍ
+  Return: 204 No Content
+
+================================================================================
+5. HISTORIAL DE PESO  /weight
+================================================================================
+
+POST /weight/
+  → Registra el peso actual. También actualiza el perfil del usuario.
+  Auth: SÍ
+  Body: {
+    "peso_kg": 74.5,
+    "fecha": "2024-01-15"   // Opcional, default hoy
+  }
+  Return: {
+    "id": "uuid-...",
+    "peso_kg": 74.5,
+    "fecha": "2024-01-15",
+    "creado_en": "..."
+  }
+
+────────────────────────────────────────────────────────────────────────────────
+
+GET /weight/history?dias=30
+  → Historial de peso para graficar la curva de progreso
+  Auth: SÍ
+  Query params:
+    dias (opcional): 1-365, default 30
+  Return: [
+    { "id": "uuid", "peso_kg": 78.0, "fecha": "2024-01-01", "creado_en": "..." },
+    { "id": "uuid", "peso_kg": 77.2, "fecha": "2024-01-08", "creado_en": "..." },
+    ...
+  ]
+  NOTA: Ordenado de más antiguo a más reciente para graficar.
+
+================================================================================
+6. DASHBOARD  /dashboard
+================================================================================
+
+GET /dashboard/
+  → Resumen completo del día para la pantalla principal
+  Auth: SÍ
+  Return: {
+    "fecha": "2024-01-15",
+    // Nutrición
+    "calorias_consumidas": 1450.0,
+    "proteinas_g": 120.5,
+    "carbohidratos_g": 180.0,
+    "grasas_g": 45.2,
+    // Ejercicio
+    "calorias_quemadas": 350.0,
+    "ejercicios_registrados": 3,
+    // Balance y metabolismo
+    "balance_calorico": 1100.0,       // consumidas - quemadas
+    "tmb_estimada": 1850.0,           // Mifflin-St Jeor (ajustada si tiene hipotiroidismo)
+    "objetivo": "ganar músculo",
+    // Alerta especial
+    "alerta_meseta": false            // true si lleva 14 días sin cambio de peso
+  }
+
+  LÓGICA DE ALERTAS PARA EL FRONTEND:
+    Si alerta_meseta = true → Mostrar banner:
+    "Tu peso no ha cambiado en 14 días. La IA recomienda un descanso de dieta de 48-72h."
+
+================================================================================
+7. PLANES SEMANALES  /plans
+================================================================================
+
+POST /plans/
+  → Crea un plan semanal (desactiva el anterior del mismo tipo)
+  Auth: SÍ
+  Body: {
+    "tipo": "entrenamiento",      // "alimentario" o "entrenamiento"
+    "titulo": "Plan Volumen Enero",
+    "contenido": {                // JSON libre — el frontend define la estructura
+      "lunes": ["Sentadilla 4x10", "Prensa 3x12"],
+      "martes": ["Descanso"],
+      "miércoles": ["Press banca 4x10", "Fondos 3x12"],
+      ...
+    }
+  }
+  Return: WeeklyPlan creado
+
+────────────────────────────────────────────────────────────────────────────────
+
+GET /plans/active/{tipo}
+  → Plan activo del usuario por tipo
+  Auth: SÍ
+  Path: tipo = "alimentario" o "entrenamiento"
+  Return: WeeklyPlan o null si no hay plan activo
+
+────────────────────────────────────────────────────────────────────────────────
+
+GET /plans/
+  → Todos los planes del usuario (activos e históricos)
+  Auth: SÍ
+  Return: [ ...lista de WeeklyPlan... ]
+
+================================================================================
+8. ENTRENADOR (B2B)  /trainer
+  Todos los endpoints requieren rol = "entrenador"
+================================================================================
+
+POST /trainer/invite
+  → Genera un código único para invitar a un cliente
+  Auth: SÍ | Rol: entrenador
+  Body: (vacío)
+  Return: {
+    "codigo": "AB3XQ9ZK2",       // Compartir con el cliente
+    "expira_en": "2024-01-17T10:30:00Z"   // Válido 48 horas
+  }
+
+────────────────────────────────────────────────────────────────────────────────
+
+POST /trainer/join
+  → El USUARIO ingresa el código para vincularse con su entrenador
+  Auth: SÍ | Rol: usuario (NO entrenador)
+  Body: {
+    "codigo": "AB3XQ9ZK2"
+  }
+  Return: { "message": "¡Te vinculaste con tu entrenador correctamente!" }
+  Errores:
+    404 → Código inválido, ya usado o expirado
+    400 → Un entrenador no puede unirse a otro entrenador
+
+────────────────────────────────────────────────────────────────────────────────
+
+GET /trainer/clients
+  → Lista todos los clientes activos del entrenador
+  Auth: SÍ | Rol: entrenador
+  Return: [
+    {
+      "id": "uuid-...",
+      "nombre": "Juan García",
+      "email": "juan@gmail.com",
+      "objetivo": "ganar músculo",
+      "peso_kg": 75.5,
+      "altura_cm": 178.0,
+      "vinculado_en": "2024-01-10T...",
+      "dias_con_registro_ultimo_mes": 22   // De 30 días
+    },
+    ...
+  ]
+
+────────────────────────────────────────────────────────────────────────────────
+
+GET /trainer/clients/{client_id}
+  → Detalle completo de un cliente
+  Auth: SÍ | Rol: entrenador
+  Return: {
+    "perfil": { ...UserOut... },
+    "calorias_hoy": 1450.0,
+    "ejercicios_hoy": 3,
+    "plan_alimentario_activo": { ...WeeklyPlan... } | null,
+    "plan_entrenamiento_activo": { ...WeeklyPlan... } | null,
+    "ultimo_peso": 74.5,
+    "adherencia_porcentaje": 73.3      // % días con registro en últimos 30 días
+  }
+  Errores:
+    403 → Este cliente no pertenece al entrenador
+
+────────────────────────────────────────────────────────────────────────────────
+
+GET /trainer/clients/{client_id}/nutrition?fecha=2024-01-15
+  → Ver el log de comidas de un cliente
+  Auth: SÍ | Rol: entrenador
+  Query params:
+    fecha (opcional): YYYY-MM-DD, default hoy
+  Return: FoodLogSummary del cliente
+
+────────────────────────────────────────────────────────────────────────────────
+
+GET /trainer/clients/{client_id}/exercise?fecha=2024-01-15
+  → Ver los ejercicios de un cliente
+  Auth: SÍ | Rol: entrenador
+
+────────────────────────────────────────────────────────────────────────────────
+
+POST /trainer/clients/{client_id}/plans
+  → Asigna un plan al cliente
+  Auth: SÍ | Rol: entrenador
+  Body: {
+    "client_id": "uuid-del-cliente",   // Redundante con el path, por compatibilidad
+    "tipo": "entrenamiento",
+    "titulo": "Plan Hipertrofia Enero",
+    "contenido": { ... }
+  }
+  Return: WeeklyPlan creado
+
+────────────────────────────────────────────────────────────────────────────────
+
+DELETE /trainer/clients/{client_id}
+  → Desvincula un cliente del entrenador
+  Auth: SÍ | Rol: entrenador
+  Return: 204 No Content
+
+================================================================================
+9. CHAT CON IA FITMIND  /chat
+================================================================================
+
+POST /chat
+  → Envía un mensaje al agente IA y recibe su respuesta
+  → ENDPOINT PRINCIPAL — el más importante para el frontend
+  Auth: SÍ
+  Body: {
+    "message": "¿Qué me toca entrenar hoy?",
+    "session_id": null    // null = nueva conversación, UUID = continuar existente
+  }
+  Return: {
+    "session_id": "uuid-...",     // GUARDAR ESTE ID para continuar la conversación
+    "response": "Hola Juan! Según tu plan de entrenamiento...",
+    "from_cache": false           // true = respuesta en caché (más rápida)
+  }
+
+  FLUJO RECOMENDADO PARA EL FRONTEND:
+    1. Primera vez: enviar session_id = null
+    2. Guardar el session_id que devuelve la API
+    3. En los siguientes mensajes: enviar ese session_id
+    4. Si el usuario quiere nueva conversación: enviar null de nuevo
+
+  EJEMPLOS DE MENSAJES QUE ENTIENDE LA IA:
+    Acciones (ejecuta funciones):
+      "Comí 200g de pollo a la plancha con 330 calorías"
+      "Hice 4 series de sentadillas con 80kg, 10 repeticiones"
+      "Registra mi peso: 74.5 kg"
+      "¿Cuántas calorías llevo hoy?"
+      "¿Qué me toca hacer hoy en el gym?"
+      "Muéstrame mi historial de los últimos 7 días"
+      "¿Cuál es mi balance calórico?"
+
+    Conocimiento (responde desde los manuales FitMind):
+      "¿Cuánta proteína necesito para ganar músculo?"
+      "¿Para qué sirve la creatina?"
+      "¿Qué es la creatina monohidratada?"
+      "¿Los BCAAs valen la pena?"
+      "Explícame qué es el cortisol"
+      "¿Puedo tomar cafeína si tengo la presión alta?"  ← IA aplica guardrail
+
+────────────────────────────────────────────────────────────────────────────────
+
+GET /chat/sessions
+  → Lista el historial de conversaciones del usuario
+  Auth: SÍ
+  Return: [
+    {
+      "id": "uuid-...",
+      "titulo": "Nueva conversación",
+      "creado_en": "2024-01-15T...",
+      "ultimo_mensaje": "2024-01-15T..."
+    },
+    ...
+  ]
+
+────────────────────────────────────────────────────────────────────────────────
+
+DELETE /chat/sessions/{session_id}
+  → Elimina una conversación y todos sus mensajes
+  Auth: SÍ
+  Return: 204 No Content
+
+================================================================================
+10. SISTEMA
+================================================================================
+
+GET /health
+  → Estado del servicio (sin auth — para monitoreo)
+  Return: { "status": "ok", "service": "FitMind API", "version": "1.0.0" }
+
+GET /
+  → Información básica de la API
+  Return: { "name": "FitMind API", "docs": "/docs", ... }
+
+GET /docs
+  → Swagger UI interactivo (abrir en navegador)
+  → Permite probar todos los endpoints con interfaz gráfica
+
+GET /redoc
+  → ReDoc — documentación más limpia para leer
+
+================================================================================
+MANEJO DE ERRORES — CÓDIGOS HTTP
+================================================================================
+
+200 OK             → Operación exitosa (GET, PUT)
+201 Created        → Recurso creado (POST)
+204 No Content     → Eliminado exitosamente (DELETE)
+400 Bad Request    → Datos inválidos o falta información
+401 Unauthorized   → Token ausente, inválido o expirado
+403 Forbidden      → No tienes permiso (ej: entrenador sin rol)
+404 Not Found      → Recurso no encontrado
+409 Conflict       → Conflicto (ej: email ya registrado)
+422 Unprocessable  → Error de validación Pydantic (campos inválidos)
+429 Too Many Req.  → Rate limit (máx 5 intentos de login por minuto)
+502 Bad Gateway    → Error al comunicarse con el servicio de IA
+503 Unavailable    → Servicio de IA no disponible
+504 Gateway Timeout→ La IA tardó más de 60 segundos
+
+FORMATO ESTÁNDAR DE ERROR:
+{
+  "detail": "Mensaje descriptivo del error en español"
+}
+
+Para errores de validación (422):
+{
+  "detail": [
+    {
+      "loc": ["body", "email"],
+      "msg": "value is not a valid email address",
+      "type": "value_error.email"
+    }
+  ]
+}
+
+================================================================================
+FLUJO COMPLETO DE AUTENTICACIÓN (para el frontend)
+================================================================================
+
+1. REGISTRO:
+   POST /auth/register → guardar access_token y refresh_token
+   Redirigir según "rol": usuario → /app, entrenador → /trainer
+
+2. LOGIN:
+   POST /auth/login → guardar tokens
+
+3. CADA REQUEST:
+   Header: Authorization: Bearer {access_token}
+
+4. TOKEN EXPIRADO (recibes 401):
+   POST /auth/refresh con el refresh_token
+   Actualizar el access_token guardado
+   Reintentar el request original
+
+5. LOGOUT:
+   POST /auth/logout con el refresh_token
+   Borrar ambos tokens del storage
+   Redirigir a /login
+
+================================================================================
+ESTRUCTURA RECOMENDADA PARA EL FRONTEND
+================================================================================
+
+Páginas de usuario (/app):
+  /app/dashboard      → GET /dashboard/
+  /app/nutrition      → GET /nutrition/food/today + POST /nutrition/food
+  /app/exercise       → GET /exercise/today + POST /exercise/
+  /app/progress       → GET /weight/history + GET /nutrition/history
+  /app/plans          → GET /plans/active/entrenamiento
+  /app/chat           → POST /chat (principal)
+  /app/profile        → GET /users/me + PUT /users/me
+
+Páginas del entrenador (/trainer):
+  /trainer/dashboard  → GET /trainer/clients
+  /trainer/client/:id → GET /trainer/clients/:id
+  /trainer/invite     → POST /trainer/invite

@@ -1,0 +1,593 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "FitMind API",
+    "description": "API REST del ecosistema FitMind — Nutrición, Entrenamiento e IA conversacional",
+    "version": "1.0.0"
+  },
+  "servers": [
+    { "url": "http://localhost:8000", "description": "Desarrollo local" }
+  ],
+  "tags": [
+    { "name": "Autenticación" },
+    { "name": "Perfil de usuario" },
+    { "name": "Nutrición" },
+    { "name": "Ejercicio" },
+    { "name": "Historial de peso" },
+    { "name": "Dashboard" },
+    { "name": "Planes semanales" },
+    { "name": "Panel del entrenador (B2B)" },
+    { "name": "Chat con IA FitMind" },
+    { "name": "Sistema" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "TokenResponse": {
+        "type": "object",
+        "properties": {
+          "access_token": { "type": "string" },
+          "refresh_token": { "type": "string" },
+          "token_type": { "type": "string", "example": "bearer" },
+          "rol": { "type": "string", "example": "usuario" }
+        }
+      },
+      "UserOut": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "email": { "type": "string" },
+          "nombre": { "type": "string" },
+          "rol": { "type": "string" },
+          "edad": { "type": "integer", "nullable": true },
+          "peso_kg": { "type": "number", "nullable": true },
+          "altura_cm": { "type": "number", "nullable": true },
+          "sexo": { "type": "string", "nullable": true },
+          "objetivo": { "type": "string", "nullable": true },
+          "tiene_hta": { "type": "boolean" },
+          "tiene_dm2": { "type": "boolean" },
+          "tiene_erc": { "type": "boolean" },
+          "tiene_hipotiroidismo": { "type": "boolean" },
+          "obesidad": { "type": "boolean" },
+          "creado_en": { "type": "string", "format": "date-time" },
+          "actualizado_en": { "type": "string", "format": "date-time" }
+        }
+      },
+      "FoodLogOut": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "alimento": { "type": "string" },
+          "cantidad_g": { "type": "number" },
+          "calorias": { "type": "number" },
+          "proteinas_g": { "type": "number" },
+          "carbohidratos_g": { "type": "number" },
+          "grasas_g": { "type": "number" },
+          "fecha": { "type": "string", "format": "date" },
+          "hora": { "type": "string" },
+          "creado_en": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ExerciseLogOut": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "ejercicio": { "type": "string" },
+          "series": { "type": "integer" },
+          "repeticiones": { "type": "integer" },
+          "duracion_min": { "type": "number" },
+          "calorias_quemadas": { "type": "number" },
+          "completado": { "type": "boolean" },
+          "fecha": { "type": "string", "format": "date" },
+          "creado_en": { "type": "string", "format": "date-time" }
+        }
+      },
+      "DashboardOut": {
+        "type": "object",
+        "properties": {
+          "fecha": { "type": "string", "format": "date" },
+          "calorias_consumidas": { "type": "number" },
+          "proteinas_g": { "type": "number" },
+          "carbohidratos_g": { "type": "number" },
+          "grasas_g": { "type": "number" },
+          "calorias_quemadas": { "type": "number" },
+          "ejercicios_registrados": { "type": "integer" },
+          "balance_calorico": { "type": "number" },
+          "tmb_estimada": { "type": "number" },
+          "objetivo": { "type": "string", "nullable": true },
+          "alerta_meseta": { "type": "boolean" }
+        }
+      },
+      "WeeklyPlanOut": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "tipo": { "type": "string" },
+          "titulo": { "type": "string", "nullable": true },
+          "contenido": { "type": "object" },
+          "activo": { "type": "boolean" },
+          "assigned_by": { "type": "string", "format": "uuid", "nullable": true },
+          "creado_en": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ChatResponse": {
+        "type": "object",
+        "properties": {
+          "session_id": { "type": "string" },
+          "response": { "type": "string" },
+          "from_cache": { "type": "boolean" }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "detail": { "type": "string" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/auth/register": {
+      "post": {
+        "tags": ["Autenticación"],
+        "summary": "Registrar nuevo usuario",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password", "nombre"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string", "minLength": 8 },
+                  "nombre": { "type": "string" },
+                  "rol": { "type": "string", "enum": ["usuario", "entrenador"], "default": "usuario" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Registrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TokenResponse" } } } },
+          "409": { "description": "Email ya registrado" }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Autenticación"],
+        "summary": "Iniciar sesión",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string" },
+                  "password": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Login exitoso", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TokenResponse" } } } },
+          "401": { "description": "Credenciales incorrectas" }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": ["Autenticación"],
+        "summary": "Renovar access token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "properties": { "refresh_token": { "type": "string" } } }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Token renovado" },
+          "401": { "description": "Refresh token inválido" }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": ["Autenticación"],
+        "summary": "Cerrar sesión",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "properties": { "refresh_token": { "type": "string" } } }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Sesión cerrada" } }
+      }
+    },
+    "/users/me": {
+      "get": {
+        "tags": ["Perfil de usuario"],
+        "summary": "Ver mi perfil",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Perfil del usuario", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserOut" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Perfil de usuario"],
+        "summary": "Actualizar perfil",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nombre": { "type": "string" },
+                  "edad": { "type": "integer" },
+                  "peso_kg": { "type": "number" },
+                  "altura_cm": { "type": "number" },
+                  "sexo": { "type": "string", "enum": ["masculino", "femenino", "otro"] },
+                  "objetivo": { "type": "string", "enum": ["bajar peso", "subir peso", "mantener peso", "ganar músculo", "mejorar resistencia"] },
+                  "tiene_hta": { "type": "boolean" },
+                  "tiene_dm2": { "type": "boolean" },
+                  "tiene_erc": { "type": "boolean" },
+                  "tiene_hipotiroidismo": { "type": "boolean" },
+                  "obesidad": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Perfil actualizado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserOut" } } } } }
+      }
+    },
+    "/users/me/change-password": {
+      "post": {
+        "tags": ["Perfil de usuario"],
+        "summary": "Cambiar contraseña",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["password_actual", "password_nuevo"],
+                "properties": {
+                  "password_actual": { "type": "string" },
+                  "password_nuevo": { "type": "string", "minLength": 8 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Contraseña actualizada" },
+          "401": { "description": "Contraseña actual incorrecta" }
+        }
+      }
+    },
+    "/nutrition/food": {
+      "post": {
+        "tags": ["Nutrición"],
+        "summary": "Registrar alimento",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["alimento", "cantidad_g", "calorias"],
+                "properties": {
+                  "alimento": { "type": "string" },
+                  "cantidad_g": { "type": "number" },
+                  "calorias": { "type": "number" },
+                  "proteinas_g": { "type": "number", "default": 0 },
+                  "carbohidratos_g": { "type": "number", "default": 0 },
+                  "grasas_g": { "type": "number", "default": 0 },
+                  "fecha": { "type": "string", "format": "date" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Alimento registrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FoodLogOut" } } } }
+        }
+      },
+      "get": {
+        "tags": ["Nutrición"],
+        "summary": "Comidas por fecha",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "fecha", "in": "query", "required": true, "schema": { "type": "string", "format": "date" } }],
+        "responses": { "200": { "description": "Resumen del día" } }
+      }
+    },
+    "/nutrition/food/today": {
+      "get": {
+        "tags": ["Nutrición"],
+        "summary": "Comidas de hoy",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "Resumen nutricional de hoy" } }
+      }
+    },
+    "/nutrition/food/{log_id}": {
+      "put": {
+        "tags": ["Nutrición"],
+        "summary": "Editar cantidad de alimento",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "log_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "content": { "application/json": { "schema": { "type": "object", "properties": { "cantidad_g": { "type": "number" } } } } }
+        },
+        "responses": { "200": { "description": "Actualizado" }, "404": { "description": "No encontrado" } }
+      },
+      "delete": {
+        "tags": ["Nutrición"],
+        "summary": "Eliminar alimento",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "log_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "204": { "description": "Eliminado" } }
+      }
+    },
+    "/nutrition/history": {
+      "get": {
+        "tags": ["Nutrición"],
+        "summary": "Historial calórico",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "dias", "in": "query", "schema": { "type": "integer", "default": 7 } }],
+        "responses": { "200": { "description": "Historial de calorías" } }
+      }
+    },
+    "/exercise/": {
+      "post": {
+        "tags": ["Ejercicio"],
+        "summary": "Registrar ejercicio",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["ejercicio"],
+                "properties": {
+                  "ejercicio": { "type": "string" },
+                  "series": { "type": "integer", "default": 0 },
+                  "repeticiones": { "type": "integer", "default": 0 },
+                  "duracion_min": { "type": "number", "default": 0 },
+                  "calorias_quemadas": { "type": "number", "default": 0 },
+                  "fecha": { "type": "string", "format": "date" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Ejercicio registrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExerciseLogOut" } } } } }
+      },
+      "get": {
+        "tags": ["Ejercicio"],
+        "summary": "Ejercicios por fecha",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "fecha", "in": "query", "required": true, "schema": { "type": "string", "format": "date" } }],
+        "responses": { "200": { "description": "Ejercicios del día" } }
+      }
+    },
+    "/exercise/today": {
+      "get": {
+        "tags": ["Ejercicio"],
+        "summary": "Ejercicios de hoy",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "Ejercicios del día actual" } }
+      }
+    },
+    "/exercise/{log_id}": {
+      "delete": {
+        "tags": ["Ejercicio"],
+        "summary": "Eliminar ejercicio",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "log_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "204": { "description": "Eliminado" } }
+      }
+    },
+    "/weight/": {
+      "post": {
+        "tags": ["Historial de peso"],
+        "summary": "Registrar peso",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "content": { "application/json": { "schema": { "type": "object", "required": ["peso_kg"], "properties": { "peso_kg": { "type": "number" }, "fecha": { "type": "string", "format": "date" } } } } }
+        },
+        "responses": { "201": { "description": "Peso registrado" } }
+      }
+    },
+    "/weight/history": {
+      "get": {
+        "tags": ["Historial de peso"],
+        "summary": "Historial de peso",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "dias", "in": "query", "schema": { "type": "integer", "default": 30 } }],
+        "responses": { "200": { "description": "Historial de pesadas" } }
+      }
+    },
+    "/dashboard/": {
+      "get": {
+        "tags": ["Dashboard"],
+        "summary": "Resumen del día",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "Dashboard", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DashboardOut" } } } } }
+      }
+    },
+    "/plans/": {
+      "post": {
+        "tags": ["Planes semanales"],
+        "summary": "Crear plan semanal",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "content": { "application/json": { "schema": { "type": "object", "required": ["tipo", "contenido"], "properties": { "tipo": { "type": "string", "enum": ["alimentario", "entrenamiento"] }, "titulo": { "type": "string" }, "contenido": { "type": "object" } } } } }
+        },
+        "responses": { "201": { "description": "Plan creado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WeeklyPlanOut" } } } } }
+      },
+      "get": {
+        "tags": ["Planes semanales"],
+        "summary": "Todos los planes",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "Lista de planes" } }
+      }
+    },
+    "/plans/active/{tipo}": {
+      "get": {
+        "tags": ["Planes semanales"],
+        "summary": "Plan activo",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "tipo", "in": "path", "required": true, "schema": { "type": "string", "enum": ["alimentario", "entrenamiento"] } }],
+        "responses": { "200": { "description": "Plan activo o null" } }
+      }
+    },
+    "/trainer/invite": {
+      "post": {
+        "tags": ["Panel del entrenador (B2B)"],
+        "summary": "Generar código de invitación",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "201": { "description": "Código generado" } }
+      }
+    },
+    "/trainer/join": {
+      "post": {
+        "tags": ["Panel del entrenador (B2B)"],
+        "summary": "Unirse a entrenador (para usuarios)",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "content": { "application/json": { "schema": { "type": "object", "properties": { "codigo": { "type": "string" } } } } }
+        },
+        "responses": { "200": { "description": "Vinculado" }, "404": { "description": "Código inválido" } }
+      }
+    },
+    "/trainer/clients": {
+      "get": {
+        "tags": ["Panel del entrenador (B2B)"],
+        "summary": "Mis clientes",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "Lista de clientes" } }
+      }
+    },
+    "/trainer/clients/{client_id}": {
+      "get": {
+        "tags": ["Panel del entrenador (B2B)"],
+        "summary": "Detalle de cliente",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "client_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Detalle completo del cliente" }, "403": { "description": "Sin acceso" } }
+      },
+      "delete": {
+        "tags": ["Panel del entrenador (B2B)"],
+        "summary": "Desvincular cliente",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "client_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "204": { "description": "Desvinculado" } }
+      }
+    },
+    "/trainer/clients/{client_id}/nutrition": {
+      "get": {
+        "tags": ["Panel del entrenador (B2B)"],
+        "summary": "Nutrición de un cliente",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "client_id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "fecha", "in": "query", "schema": { "type": "string", "format": "date" } }
+        ],
+        "responses": { "200": { "description": "Log de comidas del cliente" } }
+      }
+    },
+    "/trainer/clients/{client_id}/exercise": {
+      "get": {
+        "tags": ["Panel del entrenador (B2B)"],
+        "summary": "Ejercicios de un cliente",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "client_id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "fecha", "in": "query", "schema": { "type": "string", "format": "date" } }
+        ],
+        "responses": { "200": { "description": "Log de ejercicios del cliente" } }
+      }
+    },
+    "/trainer/clients/{client_id}/plans": {
+      "post": {
+        "tags": ["Panel del entrenador (B2B)"],
+        "summary": "Asignar plan a cliente",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "client_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "content": { "application/json": { "schema": { "type": "object", "required": ["tipo", "contenido"], "properties": { "client_id": { "type": "string" }, "tipo": { "type": "string" }, "titulo": { "type": "string" }, "contenido": { "type": "object" } } } } }
+        },
+        "responses": { "201": { "description": "Plan asignado" } }
+      }
+    },
+    "/chat": {
+      "post": {
+        "tags": ["Chat con IA FitMind"],
+        "summary": "Enviar mensaje a la IA",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["message"],
+                "properties": {
+                  "message": { "type": "string", "example": "¿Qué me toca entrenar hoy?" },
+                  "session_id": { "type": "string", "nullable": true, "description": "null para nueva conversación" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Respuesta del agente", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChatResponse" } } } },
+          "504": { "description": "Timeout del servicio de IA" }
+        }
+      }
+    },
+    "/chat/sessions": {
+      "get": {
+        "tags": ["Chat con IA FitMind"],
+        "summary": "Historial de conversaciones",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "Lista de sesiones" } }
+      }
+    },
+    "/chat/sessions/{session_id}": {
+      "delete": {
+        "tags": ["Chat con IA FitMind"],
+        "summary": "Eliminar conversación",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "session_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "204": { "description": "Eliminada" } }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": ["Sistema"],
+        "summary": "Estado del servicio",
+        "responses": { "200": { "description": "OK" } }
+      }
+    }
+  }
+}

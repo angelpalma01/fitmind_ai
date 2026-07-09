@@ -1,0 +1,128 @@
+version: "3.9"
+
+# ============================================================
+# FitMind — Docker Compose completo
+#
+# Servicios incluidos:
+#   1. postgres   → Base de datos PostgreSQL con pgvector
+#   2. redis      → Caché semántico (usado por el servicio de IA)
+#   3. fitmind_api → API FastAPI (puerto 8000)
+#   4. fitmind_ia  → Microservicio de IA (puerto 8001)
+#
+# Arrancar TODO con un solo comando:
+#   docker-compose up -d
+#
+# Ver logs en tiempo real:
+#   docker-compose logs -f fitmind_api
+#
+# Detener todo:
+#   docker-compose down
+# ============================================================
+
+services:
+
+  # ── 1. PostgreSQL con extensión pgvector ────────────────────────────────────
+  # pgvector/pgvector:pg16 es PostgreSQL 16 con pgvector preinstalado
+  # El schema.sql se ejecuta automáticamente al crear el contenedor (initdb)
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: fitmind_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fitmind           # Nombre de la base de datos
+      POSTGRES_USER: postgres        # Usuario de PostgreSQL
+      POSTGRES_PASSWORD: password    # Contraseña (cambiar en producción)
+    ports:
+      - "5432:5432"                  # Exponer el puerto para herramientas externas (DBeaver, etc.)
+    volumes:
+      # Persistir los datos aunque el contenedor se reinicie
+      - postgres_data:/var/lib/postgresql/data
+      # Ejecutar el schema automáticamente al crear el contenedor
+      # NOTA: Solo se ejecuta si el volumen está vacío (primera vez)
+      - ./scripts/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
+    healthcheck:
+      # Docker espera este check antes de arrancar los servicios dependientes
+      test: ["CMD-SHELL", "pg_isready -U postgres -d fitmind"]
+      interval: 10s    # Revisar cada 10 segundos
+      timeout: 5s      # Tiempo máximo de espera
+      retries: 5       # Intentar 5 veces antes de marcar como unhealthy
+
+  # ── 2. Redis (caché semántico para el servicio de IA) ─────────────────────
+  redis:
+    image: redis:7-alpine            # Alpine = imagen mínima, menos MB
+    container_name: fitmind_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: >
+      redis-server
+      --maxmemory 256mb              # Límite de memoria para el caché
+      --maxmemory-policy allkeys-lru # Cuando se llena, elimina los menos usados recientes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # ── 3. FitMind API (FastAPI — puerto 8000) ─────────────────────────────────
+  fitmind_api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: fitmind_api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      # Conexión a PostgreSQL dentro de la red Docker (nombre del servicio = hostname)
+      DATABASE_URL: postgresql://postgres:password@postgres:5432/fitmind
+      # JWT — DEBE coincidir con el JWT_SECRET_KEY del servicio de IA
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}      # Lee de .env en el host
+      JWT_ALGORITHM: HS256
+      JWT_ACCESS_EXPIRE_MINUTES: 15
+      JWT_REFRESH_EXPIRE_DAYS: 7
+      # URL del microservicio de IA dentro de la red Docker
+      AI_SERVICE_URL: http://fitmind_ia:8001
+      ENVIRONMENT: production
+    depends_on:
+      postgres:
+        condition: service_healthy   # Espera a que PostgreSQL esté listo
+    networks:
+      - fitmind_network
+
+  # ── 4. FitMind IA (FastAPI — puerto 8001) ──────────────────────────────────
+  # El microservicio de IA es independiente — tiene su propio Dockerfile
+  fitmind_ia:
+    build:
+      context: ../fitmind_ai        # Ruta al proyecto de IA (carpeta hermana)
+      dockerfile: Dockerfile
+    container_name: fitmind_ia
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    environment:
+      DATABASE_URL: postgresql://postgres:password@postgres:5432/fitmind
+      REDIS_URL: redis://redis:6379
+      GROQ_API_KEY: ${GROQ_API_KEY}          # Lee de .env en el host
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}      # MISMA clave que la API
+      JWT_ALGORITHM: HS256
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ../fitmind_ai/data:/app/data  # PDFs para la ingesta
+    networks:
+      - fitmind_network
+
+# ── Volúmenes persistentes ────────────────────────────────────────────────────
+volumes:
+  postgres_data:    # Los datos de PostgreSQL sobreviven a docker-compose down
+
+# ── Red interna ──────────────────────────────────────────────────────────────
+# Los contenedores se comunican por nombre (postgres, redis, fitmind_ia)
+# sin exponer puertos innecesarios al exterior
+networks:
+  fitmind_network:
+    driver: bridge
